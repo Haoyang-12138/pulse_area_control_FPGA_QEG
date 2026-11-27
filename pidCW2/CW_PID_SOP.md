@@ -52,6 +52,8 @@ Open `CW_PID_Operation.ipynb`. Set `HOST`, target, bias, gains, polarity and out
 
 Run operation cells individually: Run All would also execute HOLD, tuning and STOP. Keep the kernel running. The ~5 s heartbeat timeout attempts to stop and disable output if the connection is lost.
 
+Common error: if you see error like "authentication failed", it means you forgot to put in the password!!
+
 
 ## 4. Bench reference (27 Nov 2026)
 
