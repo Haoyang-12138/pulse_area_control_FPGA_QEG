@@ -57,7 +57,6 @@ Common error: if you see error like "authentication failed", it means you forgot
 
 ## 4. Bench reference (27 Nov 2026)
 
-- 1 kHz PI, 1907.4 S/s ADC, ~180 Hz telemetry.
+- 1 kHz PI update rate, ADC effective sampling rate: 1,907.4 S/s, ~180 Hz telemetry.
 - 60.10 s HOLD: unchanged digital output and integral, zero new DAC writes; filtered loopback ADC noise 46.77 µV RMS.
-- Electrical tracking bandwidth: ~6.8 Hz (Kp/Ki = 0.2/40), ~18.5 Hz (0.4/80). Retune for the cavity.
-- Controller core unchanged. Revised notebooks passed Python syntax and mock C compilation checks; new-board commissioning and optical locking remain unverified.
+- Electrical tracking bandwidth: ~6.8 Hz (Kp/Ki = 0.2/40), ~18.5 Hz (0.4/80).
