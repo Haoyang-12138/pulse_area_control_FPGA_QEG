@@ -37,6 +37,7 @@ Expected: ~1 kHz update rate, ~1907 S/s ADC, no change in DAC command/integrator
 Open `CW_PID_Operation.ipynb`. Set `HOST`, target, bias, gains, polarity and output limits for the actual cavity. Run the settings and interface cells, then the Connect cell. No recompilation.
 
 | Command | Function |
+|---|---|
 | `start()` | Connect and start disarmed in HOLD |
 | `benchmark(10)` | Check timing before arming |
 | `arm()` | Enable OUT1 at the configured bias |
