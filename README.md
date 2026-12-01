@@ -86,3 +86,4 @@ python3 run_pulse_control.py outputs-off
 `measurement-off` also resets the active reference window/state; `outputs-off` disables GPIO and DAC2. 
 **Do not use `clear-state` casually while feedback is running:** that command switches feedback OFF and clears the controller state. Re-run `apply` after changing parameters.
 
+Notes: The other files are still in the development stage and will be documented soon, have a try and give feedback if you want!
