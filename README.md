@@ -1,228 +1,88 @@
-# Pulse Area Control on Red Pitaya FPGA — QEG
-A real-time optical pulse-area measurement and feedback-control system developed for the QEG experimental platform.
-This project provides two complementary approaches for pulse-area measurement and feedback control:
-1. **Host-computer control using a Jupyter notebook** — pulse measurements are acquired from any experimental hardware, while pulse-area calculation and PID feedback are performed on the host computer: compensate for slow drift on the scale of seconds.
-2. **FPGA-based control using a Red Pitaya** — pulse generation, measurement, and PID feedback are directly in the FPGA for lower-latency closed-loop control: latency 14 clock cycles (112 ns)
+# Red Pitaya Pulse Control SOP
 
-## Repository Structure
+**Files:** `redpitaya_pid_3.15.bit`, `run_pulse_control.py`, `pulse_control.py`  
+**Order:** wire up → load FPGA → configure → measurement only → calibrate → feedback
+## 1. Wiring
 
-```text
-pulse_area_control_FPGA_QEG/
-├── redpitaya_3.0.ipynb
-│   └── Host-computer pulse measurement and PID-control workflow
-│
-├── pulse_control_pid_v3.11/
-│   ├── *.sv
-│   ├── pulse_control_cdc_v3.xdc
-│   ├── pulse_control.py
-│   └── README_FPGA_Pulse_Control_v3_13.md
-│       └── FPGA source, control software, and detailed documentation
-│
-└── README.md
+| Red Pitaya | Connect to | Purpose |
+|---|---|---|
+| `IN1` | Pick-off photodiode | ADC |
+| `OUT2` |Input of the  actuator | Programmable DAC waveform |
+| `DIO0_P` | External trigger | External triggering when `GROUP_SOURCE="external"`. |
+| `DIO1_P` | GPIO | GPIO pulse output. |
+| `DIO2_P` | Oscilloscope| `reference_window_active` marker, showing measurement window. |
+
+## 2. Load the bitstream and py
+```bash
+scp redpitaya_pid_3.15.bit
+run_pulse_control.py
+pulse_control.py
+cat /root/redpitaya_pid_3.15.bit >/dev/xdevcfg
+```
+## 3. Edit `run_pulse_control.py`
+
+Only need to change the configuration block at the top, above `Sections below do not need any changes`. Keep `pulse_control.py` unchanged for routine runs.
+For the "measurement" round, only need to change sections for "Trigger","DAC2 outputs","ADC measurement"
+
+## 4. Apply and check outputs
+
+```bash
+python3 run_pulse_control.py apply
+python3 run_pulse_control.py show
 ```
 
----
+## 5. Measurement only (open loop)
 
-# 1. Host-Computer / Jupyter Notebook Control
+```bash
+python3 run_pulse_control.py sample --duration-s 10 --interval-s 0.1 --csv measurement.csv
+```
+Check the reference window and select the pulse you want to use for measurement here:
+The setup for this check is:
+- photodiode output split to **Red Pitaya `IN1`** and the **oscilloscope**;
+- `DIO2_P` also connected to the **oscilloscope**;
+Then start measurement:
 
-`redpitaya_3.0.ipynb` provides a flexible workflow for pulse measurement and feedback control, with the control calculations performed on the host computer.
+```bash
+python3 run_pulse_control.py sample --duration-s 1000 --interval-s 1 --csv measurement.csv
+```
+Observe something like this：
+<img width="834" height="544" alt="image" src="https://github.com/user-attachments/assets/93e93228-1e76-4e8c-8759-4f6a77e0f81a" />
 
-## Main Features
+## 6. Calibrate the area-to-DAC gain
 
-### Hardware-independent structure
-
-The notebook separates:
-
-* a **general data input/output and feedback-control section**, and
-* a **Red Pitaya-specific control section**.
-
-This allows the general measurement and feedback framework to be adapted to different experimental hardware.
-
-The code does not have to be used for the Red Pitaya.
-
-### Independent pulse generation, measurement, and feedback
-
-The notebook allows the following functions to be operated separately:
-
-* pulse/output generation;
-* pulse measurement;
-* feedback control.
-
-This is useful for debugging individual parts of the experimental system before running the complete closed loop.
-
-### Runtime parameter control
-
-Important experimental and feedback parameters can be changed directly from the notebook, including:
-
-* target pulse area;
-* target/output amplitude or Vpp;
-* `Kp`;
-* `Ki`;
-* `Kd`;
-* pulse-detection parameters;
-* acquisition parameters;
-* feedback settings.
-
-### Measurement and analysis
-
-The notebook can be used to:
-
-* acquire pulse waveforms;
-* calculate pulse area;
-* monitor pulse-to-pulse fluctuations;
-* compare open-loop and closed-loop behaviour;
-* record experimental data;
-* generate diagnostic plots.
-
-## Conceptual Workflow
+Keep feedback OFF. Take a measurement-only at one DAC2 HIGH setting, then change **only** `DAC2_HIGH_VOLTAGE_V`, run `apply` again and repeat under the same optical/trigger conditions. Example:
 
 ```text
-ADC / oscilloscope / Red Pitaya / RFSoC
-                │
-                ▼
-        acquire pulse waveform
-                │
-                ▼
-       calculate pulse area
-                │
-                ▼
-       calculate area error
-                │
-                ▼
-       host-computer PID
-                │
-                ▼
-      DAC / AWG / control output
-                │
-                └──────────────► next pulse
+AREA_TO_DAC_GAIN_V_PER_V_US = abs((V2 - V1) / (A2 - A1))
 ```
 
-This implementation is particularly useful for development, debugging, hardware comparison, and experiments where the required feedback bandwidth does not require the complete control loop to run inside the FPGA.
+## 7. Feedback (closed loop)
 
----
+Stop the open-loop session first, then edit the feedback section:
 
-# 2. Red Pitaya FPGA Pulse-Area Control
+```python
+FEEDBACK_SOURCE = "selected"
+TARGET_FEEDBACK_AREA_V_US = xxx
 
-The `pulse_control_pid_v3.11/` directory contains the FPGA implementation together with the corresponding Python control interface.
+AREA_ERROR_DEADBAND_FRACTION = 0.005
 
-The purpose of this implementation is to move the time-critical parts of the feedback loop directly into the FPGA.
-
-## Conceptual Workflow
-
-```text
-external trigger / pulse sequence
-              │
-              ▼
-        ADC pulse detection
-              │
-              ▼
-     pulse-area measurement
-              │
-              ▼
-       pulse-area error
-              │
-              ▼
-         PID controller
-              │
-              ▼
-     corrected DAC output
-              │
-              └──────────────► experiment
+AREA_TO_DAC_GAIN_V_PER_V_US = xxx
 ```
 
-## Main Features
+And
 
-### Runtime register map
+```bash
+python3 run_pulse_control.py sample --duration-s 10 --interval-s 0.1 --csv feedback.csv --feedback
+```
 
-Important parameters can be changed through FPGA registers without regenerating the bit file.
+## 8. Stop / reset
 
-Configurable quantities include:
+```bash
+python3 run_pulse_control.py feedback-off
+python3 run_pulse_control.py measurement-off
+python3 run_pulse_control.py outputs-off
+```
 
-* target pulse area;
-* output amplitude / Vpp;
-* `Kp`;
-* `Ki`;
-* `Kd`;
-* pulse-detection thresholds;
-* pulse-validity limits;
-* pulse/group timing;
-* DAC waveform parameters;
-* external-trigger delay;
-* group source;
-* measurement enable/disable;
-* feedback enable/disable.
+`measurement-off` also resets the active reference window/state; `outputs-off` disables GPIO and DAC2. 
+**Do not use `clear-state` casually while feedback is running:** that command switches feedback OFF and clears the controller state. Re-run `apply` after changing parameters.
 
-This makes it possible to tune the experiment while keeping the same FPGA bitstream loaded.
-
-### External trigger
-
-The FPGA supports an external trigger for synchronising pulse grouping and measurement with the experimental sequence.
-
-The trigger path includes synchronisation into the FPGA clock domain and a programmable trigger delay.
-
-This allows the measurement window to be aligned with the actual optical pulse arrival time.
-
-### Pulse generation, measurement, and feedback in one bitstream
-
-The same FPGA design supports:
-
-* pulse/waveform generation;
-* pulse detection;
-* pulse-area measurement;
-* pulse grouping;
-* PID feedback;
-* corrected DAC output.
-
-These functions can also be enabled or tested separately when required.
-
-### Low-latency FPGA feedback
-
-The pulse-area measurement and PID calculation are performed directly in FPGA logic.
-
-This removes the need to transfer every pulse measurement to the host computer before calculating the correction, allowing substantially lower feedback latency than the notebook-based implementation.
-
-### Python runtime interface
-
-The accompanying Python software is used to control and monitor the FPGA.
-
-It can be used to:
-
-* read and write FPGA registers;
-* change target area and PID parameters;
-* enable or disable measurement;
-* enable or disable feedback;
-* configure the DAC waveform;
-* configure the external trigger;
-* inspect PID state;
-* inspect pulse measurements;
-* monitor FIFO and diagnostic information;
-* record measurements;
-* save data to CSV;
-* generate diagnostic plots.
-
-Plotting and data analysis are therefore performed on the Python side, while the time-critical measurement and feedback operations remain in the FPGA.
-
----
-
-# FPGA Source Modules
-
-The FPGA implementation contains modules responsible for:
-
-* pulse detection;
-* pulse-area measurement;
-* pulse grouping and aggregation;
-* PID feedback calculation;
-* DAC waveform generation;
-* GPIO sequence generation;
-* external-trigger synchronisation;
-* programmable trigger delay;
-* clock-domain crossing;
-* asynchronous FIFOs;
-* runtime control/status registers;
-* debug and latency markers.
-
-Detailed implementation information is available in:
-
-[`pulse_control_pid_v3.11/README_FPGA_Pulse_Control_v3_13.md`](pulse_control_pid_v3.11/README_FPGA_Pulse_Control_v3_13.md)
-
-This includes the FPGA architecture, register-map details, version history, implementation notes, and hardware regression procedure.
